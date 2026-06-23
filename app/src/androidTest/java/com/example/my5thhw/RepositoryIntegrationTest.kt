@@ -94,14 +94,17 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun toggleFavourite_noDuplicateOnDoubleAdd() = runBlocking {
+    fun toggleFavourite_toggleSemantics_addRemoveAdd() = runBlocking {
         repository = MangaRepository(FakeJikanApi(), db.mangaDao())
         val details = MangaDetails(1, "Naruto", "Action", 8.5, "Kishimoto", 700, "Ninja")
 
         repository.toggleFavourite(details)
-        repository.toggleFavourite(details)
-        repository.toggleFavourite(details)
+        assertEquals(1, repository.getFavourites().size)
 
+        repository.toggleFavourite(details)
+        assertEquals(0, repository.getFavourites().size)
+
+        repository.toggleFavourite(details)
         val favs = repository.getFavourites()
         assertEquals(1, favs.size)
         assertEquals(1, favs[0].id)
@@ -119,7 +122,21 @@ class RepositoryIntegrationTest {
 
         val cached = repository.getDetailsFromCache(1)
         assertNotNull(cached)
-        assertTrue("Author should not be blank", cached!!.author.isNotBlank())
+        assertEquals(
+            "Author must match API response",
+            "Kishimoto Masashi",
+            cached!!.author
+        )
+        assertEquals(
+            "Chapters must match API response",
+            700,
+            cached.chapters
+        )
+        assertEquals(
+            "Description must match API response",
+            "Ninja story",
+            cached.description
+        )
     }
 
     @Test

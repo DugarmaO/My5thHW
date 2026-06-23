@@ -36,20 +36,8 @@ class MangaRepository @Inject constructor(
         if (existing != null) {
             mangaDao.deleteById(manga.id)
         } else {
-            val entity = try {
-                val details = api.getMangaDetails(manga.id).data.toDomain()
-                details.toFavoriteEntity()
-            } catch (e: Exception) {
-                FavoriteMangaEntity(
-                    id = manga.id,
-                    title = manga.title,
-                    genre = manga.genre,
-                    rating = manga.rating,
-                    author = "",
-                    chapters = null,
-                    description = "",
-                )
-            }
+            val details = api.getMangaDetails(manga.id).data.toDomain()
+            val entity = details.toFavoriteEntity()
             mangaDao.upsert(entity)
         }
     }

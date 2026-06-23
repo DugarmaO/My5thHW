@@ -5,6 +5,7 @@ import com.example.my5thhw.data.MangaRepository
 import com.example.my5thhw.model.Manga
 import com.example.my5thhw.model.MangaDetails
 import com.example.my5thhw.uii.MangaDetailsUiState
+import com.example.my5thhw.uii.MangaListUiState
 import com.example.my5thhw.uii.MangaViewModel
 import io.mockk.coEvery
 import io.mockk.mockk
@@ -49,13 +50,22 @@ class MangaViewModelTest {
     fun `loadInitial emits Loading then Success with items`() = runTest {
         coEvery { repository.getMangaList() } returns listOf(sampleManga)
         viewModel = MangaViewModel(repository)
-        advanceUntilIdle()
+        viewModel.uiState.test {
+            skipItems(1)
+            val loading = awaitItem()
+            assertTrue("First emission must be Loading", loading.isLoading)
+            assertFalse(loading.isError)
 
-        val state = viewModel.uiState.value
-        assertFalse(state.isLoading)
-        assertFalse(state.isError)
-        assertEquals(1, state.items.size)
-        assertEquals("Naruto", state.items[0].title)
+            advanceUntilIdle()
+
+            val success = awaitItem()
+            assertFalse(success.isLoading)
+            assertFalse(success.isError)
+            assertEquals(1, success.items.size)
+            assertEquals("Naruto", success.items[0].title)
+
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -78,12 +88,25 @@ class MangaViewModelTest {
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.isError)
 
-        viewModel.loadInitial()
-        advanceUntilIdle()
+        viewModel.uiState.test {
+            awaitItem()
 
-        val state = viewModel.uiState.value
-        assertFalse(state.isError)
-        assertEquals(1, state.items.size)
+            viewModel.loadInitial()
+
+            val loadingState = awaitItem()
+            assertTrue("После retry должен появиться Loading", loadingState.isLoading)
+            assertFalse(loadingState.isError)
+
+            advanceUntilIdle()
+
+            val successState = awaitItem()
+            assertFalse(successState.isError)
+            assertFalse(successState.isLoading)
+            assertEquals(1, successState.items.size)
+            assertEquals("Naruto", successState.items[0].title)
+
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -151,15 +174,23 @@ class MangaViewModelTest {
             testScheduler.advanceTimeBy(500)
             advanceUntilIdle()
 
-            val results = mutableListOf<String>()
-            cancelAndConsumeRemainingEvents().filterIsInstance<app.cash.turbine.Event.Item<*>>()
+            val allStates = mutableListOf<MangaListUiState>()
+            cancelAndConsumeRemainingEvents()
+                .filterIsInstance<app.cash.turbine.Event.Item<*>>()
                 .forEach { event ->
                     @Suppress("UNCHECKED_CAST")
-                    val state = event.value as com.example.my5thhw.uii.MangaListUiState
-                    state.items.forEach { results.add(it.title) }
+                    allStates.add(event.value as MangaListUiState)
                 }
 
-            assertFalse("Stale 'Naruto' result from query 'a' must not appear", results.contains("Naruto"))
+            val finalState = allStates.lastOrNull()
+            assertFalse(
+                "Stale 'Naruto' result from query 'a' must not appear in any emitted state",
+                allStates.any { state -> state.items.any { it.title == "Naruto" } }
+            )
+            assertTrue(
+                "Final state must contain 'ab result'",
+                finalState?.items?.any { it.title == "ab result" } == true
+            )
         }
     }
 
@@ -186,9 +217,12 @@ class MangaViewModelTest {
                 }
         }
 
-        assertTrue("Должен быть хотя бы один state с isFavouritesError=true",
-            states.any { it.isFavouritesError })
-
+        val errorStates = states.filter { it.isFavouritesError }
+        assertEquals(
+            "Должно быть ровно одно состояние с isFavouritesError=true, а не ${errorStates.size}",
+            1,
+            errorStates.size
+        )
         assertTrue("items не должны очищаться при ошибке избранного",
             states.last().items.isNotEmpty())
 

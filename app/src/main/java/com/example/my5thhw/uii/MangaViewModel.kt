@@ -32,7 +32,6 @@ class MangaViewModel @Inject constructor(
     private val toggleMutex = Mutex()
 
     init {
-        loadFavourites()
         loadInitial()
     }
 
@@ -140,6 +139,7 @@ class MangaViewModel @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    _uiState.value = _uiState.value.copy(isFavouritesError = true)
                 }
             }
         }
@@ -159,6 +159,7 @@ class MangaViewModel @Inject constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    _uiState.value = _uiState.value.copy(isFavouritesError = true)
                 }
             }
         }
